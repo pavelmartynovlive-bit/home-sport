@@ -47,7 +47,7 @@ describe('backup transport and restoration', () => {
   })
   it('reconciles acknowledgements against actual server records independent of object key order', () => {
     const a = completed('a'); const b = completed('b'); const missing = completed('missing')
-    const reordered = { exercises: a.exercises, finishedAt: a.finishedAt, startedAt: a.startedAt, workoutId: a.workoutId, id: a.id }
+    const reordered = { exercises: a.exercises, finishedAt: a.finishedAt, startedAt: a.startedAt, workoutId: a.workoutId, id: a.id, programVersion: a.programVersion }
     const conflict = { ...b, exercises: b.exercises.map((e, i) => i ? e : { ...e, sets: e.sets.map(s => ({ ...s, reps: s.reps + 1 })) }) }
     expect(confirmedSessionIds([a, b, missing], [reordered, conflict])).toEqual(['a'])
   })
