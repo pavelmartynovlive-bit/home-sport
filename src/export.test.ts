@@ -16,7 +16,10 @@ describe('workout text for messages', () => {
     session.exercises[15].sets = [{ weight: 9.5, reps: 12, completed: true }, { weight: 7, reps: 10, completed: false }]
     const text = formatWorkoutResults(session)
     expect(text).toContain('Время: 42 мин')
-    expect(text).toContain('Упражнения: 10 / 30')
+    expect(text).toContain('Упражнения: 11 / 31')
+    const legacy = { ...session }
+    delete legacy.programVersion
+    expect(formatWorkoutResults(legacy)).toContain('Упражнения: 10 / 30')
     expect(text).toContain('Подходы: 1 / 22')
     expect(text).toContain('Подход 1: 9,5 кг × 12 повт. · ✓ выполнен')
     expect(text).toContain('Подход 2: 7 кг × 10 повт. · — не выполнен')

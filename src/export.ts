@@ -1,11 +1,11 @@
 import { categories, workout } from './program'
-import { blockCompleted, minutes, sessionExerciseTitle, stats } from './store'
+import { blockCompleted, minutes, sessionExerciseTitle, displayStats } from './store'
 import type { WorkoutSession } from './types'
 
 export function formatWorkoutResults(session: WorkoutSession): string {
-  const totals = stats(session)
+  const totals = displayStats(session)
   const date = new Date(session.startedAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-  const lines = [workout.title, date, `Время: ${minutes(session)} мин`, `Упражнения: ${totals.exercises} / ${workout.exercises.length}`, `Подходы: ${totals.sets} / ${totals.totalSets}`]
+  const lines = [workout.title, date, `Время: ${minutes(session)} мин`, `Упражнения: ${totals.exercises} / ${totals.total}`, `Подходы: ${totals.sets} / ${totals.totalSets}`]
   for (const category of categories) {
     lines.push('', category)
     const entries = session.exercises.filter((_, i) => workout.exercises[i].category === category)

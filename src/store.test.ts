@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { createSession, emptyState, isSession, loadState, saveState, stats, blockCompleted, setBlockCompleted, STORAGE_KEY } from './store'
-import { categories, workout } from './program'
+import { categories, programSteps, workout } from './program'
 let values: Map<string, string>
 beforeEach(() => {
   values = new Map()
@@ -24,8 +24,10 @@ describe('personal workout storage', () => {
     expect(restored.state.active?.exercises.filter((_, i) => i !== index)).toEqual(legacy.exercises.filter((_, i) => i !== index))
     expect(loadState()).toEqual(restored)
   })
-  it('contains the complete 30-exercise program, with distinct timed and weighted sets', () => {
+  it('contains the 30 backup entries, with distinct timed and weighted sets', () => {
     const s = createSession([])
+    expect(programSteps).toHaveLength(31)
+    expect(programSteps.slice(8, 11).map(e => e.id)).toEqual(['bird-dog', 'lying-pelvis-lowering', 'breathing'])
     expect(s.exercises).toHaveLength(30)
     expect(s.exercises[13].sets.map(s => s.reps)).toEqual([15, 24])
     expect(s.exercises[15].sets[0].weight).toBe(8)

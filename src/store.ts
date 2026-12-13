@@ -1,4 +1,4 @@
-import { isBlockExercise, workout } from './program'
+import { isBlockExercise, programSteps, workout } from './program'
 import type { StoredState, WorkoutSession } from './types'
 export const STORAGE_KEY = 'home-sport:v1'
 export const emptyState = (): StoredState => ({ version: 1, active: null, history: [] })
@@ -42,7 +42,7 @@ export function saveState(state: StoredState): boolean {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); return true } catch { return false }
 }
 export function createSession(history: WorkoutSession[], now = new Date()): WorkoutSession {
-  return { id: crypto.randomUUID(), workoutId: workout.id, startedAt: now.toISOString(), exercises: workout.exercises.map(exercise => {
+  return { programVersion: 2, id: crypto.randomUUID(), workoutId: workout.id, startedAt: now.toISOString(), exercises: workout.exercises.map(exercise => {
     // Use the most recent actually completed set, including when a later session was partial.
     return { exerciseId: exercise.id, sets: exercise.sets.map((set, index) => {
       const previous = history.map(s => s.exercises.find(e => e.exerciseId === exercise.id)?.sets[index]).find(s => s?.completed)
@@ -62,3 +62,10 @@ export function stats(session: WorkoutSession) {
   return { exercises: session.exercises.filter(e => e.sets.every(s => s.completed)).length, sets: tracked.reduce((n, e) => n + e.sets.filter(s => s.completed).length, 0), totalSets: tracked.reduce((n, e) => n + e.sets.length, 0) }
 }
 export function minutes(session: WorkoutSession) { return Math.max(1, Math.round((Date.parse(session.finishedAt ?? new Date().toISOString()) - Date.parse(session.startedAt)) / 60000)) }
+
+export function displayStats(session: WorkoutSession) {
+  const counts = stats(session)
+  const current = !session.finishedAt || session.programVersion === 2
+  const extra = current && blockCompleted(session, workout.exercises[0].category) ? 1 : 0
+  return { ...counts, exercises: counts.exercises + extra, total: current ? programSteps.length : session.exercises.length }
+}

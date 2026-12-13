@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import CopyResults from './CopyResults'
 import BackupPanel from './BackupPanel'
 import { useBackup } from './useBackup'
-import { categories, isBlockExercise, workout } from './program'
-import { createSession, loadState, minutes, blockCompleted, saveState, sessionExerciseTitle, setBlockCompleted, stats } from './store'
+import { categories, isBlockExercise, programSteps, workout } from './program'
+import { createSession, loadState, minutes, blockCompleted, saveState, sessionExerciseTitle, setBlockCompleted, displayStats } from './store'
 import type { CompletedSet, StoredState, WorkoutExercise, WorkoutSession } from './types'
 
 type Screen = 'home' | 'workout' | 'focus' | 'summary' | 'history' | 'detail' | 'backup'
@@ -97,18 +97,19 @@ export default function App() {
   }
   function finish() {
     if (!state.active) return
-    const ended = { ...state.active, finishedAt: new Date().toISOString() }
+    const ended = { ...state.active, programVersion: 2 as const, finishedAt: new Date().toISOString() }
     const next = { ...state, active: null, history: [ended, ...state.history] }
     // Keep the active session and summary on screen if storage is unavailable.
     if (!saveState(next)) { setStorageError('Не удалось сохранить тренировку. Не закрывай приложение и попробуй ещё раз после освобождения места.'); return }
     setState(next); setStorageError(null); go('home')
   }
   const active = state.active
-  const progress = active ? stats(active) : null
+  const progress = active ? displayStats(active) : null
   const current = workout.exercises[focus]
   const elapsed = active ? Math.max(0, Math.floor((now - Date.parse(active.startedAt)) / 1000)) : 0
   const clock = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`
-  const total = workout.exercises.length
+  const total = programSteps.length
+  const stepNumber = programSteps.indexOf(current) + 1
   const previous = state.history.find(s => s.exercises[focus].sets.some(set => set.completed))?.exercises[focus]
   const focusedIndices = workout.exercises.flatMap((exercise, i) => isBlockExercise(exercise) ? [] : [i])
   const focusedPosition = focusedIndices.indexOf(focus)
@@ -129,7 +130,7 @@ export default function App() {
     <main>
       {screen === 'home' && <>
         <div className="home-intro"><span className="eyebrow">ПРОСТО ВРЕМЯ ДЛЯ СЕБЯ</span><h1>Домашняя<br/>тренировка<span className="title-dot">.</span></h1><p>Знакомые упражнения.<br/>Всё, что нужно — начать.</p></div>
-        <section className="start-card"><div className="start-top"><span className="pill">ТВОЯ ПРОГРАММА</span><Icon name="stretch" size={35}/></div><h2>{active ? 'Продолжим?' : 'В своём темпе'}</h2><p>{active ? `${stats(active).exercises} из ${total} упражнений выполнено` : `${total} упражнений · 5 блоков · без спешки`}</p><button className="button primary" onClick={begin}>{active ? 'Продолжить тренировку' : 'Начать тренировку'}<Icon name="arrow"/></button><span className="start-note">{active ? 'Твои подходы и значения сохранены' : 'Результаты сохраняются на этом устройстве'}</span></section>
+        <section className="start-card"><div className="start-top"><span className="pill">ТВОЯ ПРОГРАММА</span><Icon name="stretch" size={35}/></div><h2>{active ? 'Продолжим?' : 'В своём темпе'}</h2><p>{active ? `${displayStats(active).exercises} из ${total} упражнений выполнено` : `${total} упражнений · 5 блоков · без спешки`}</p><button className="button primary" onClick={begin}>{active ? 'Продолжить тренировку' : 'Начать тренировку'}<Icon name="arrow"/></button><span className="start-note">{active ? 'Твои подходы и значения сохранены' : 'Результаты сохраняются на этом устройстве'}</span></section>
 
         <button className="history-link" onClick={() => go('history')}><span><Icon name="history"/>История тренировок</span><Icon name="arrow"/></button>
 
@@ -145,17 +146,17 @@ export default function App() {
         <div className="workout-progress"><div><strong>{progress.exercises} / {total} упражнений</strong><span><Icon name="clock" size={16}/>{clock}</span></div><progress value={progress.exercises} max={total} aria-label="Прогресс тренировки"/><small>{progress.sets} из {progress.totalSets} подходов выполнено</small></div>
         {categories.map((category, categoryIndex) => <section className="exercise-block" id={`block-${categoryIndex}`} key={category}><div className="block-heading"><span className="block-number">0{categoryIndex + 1}</span><h2>{category}</h2></div>{(categoryIndex === 0 || categoryIndex === 4) ? <div className={`mobility-card ${blockCompleted(active, category) ? 'completed' : ''}`}>
           <p className="mobility-note">Двигайся в своём темпе. Отметь весь блок, когда закончишь.</p>
-          {workout.exercises.filter(exercise => exercise.category === category).map((exercise, i) => <div className="mobility-row" key={exercise.id}><span className="card-index">{String(i + 1).padStart(2, '0')}</span><h3>{exercise.title}</h3><button className="technique-link" aria-label={`Техника: ${exercise.title}`} onClick={() => setTechnique(exercise)}><Icon name="play" size={16}/>Техника</button></div>)}
+          {programSteps.filter(exercise => exercise.category === category).map((exercise, i) => <div className="mobility-row" key={exercise.id}><span className="card-index">{String(i + 1).padStart(2, '0')}</span><h3>{exercise.title}</h3><button className="technique-link" aria-label={`Техника: ${exercise.title}`} onClick={() => setTechnique(exercise)}><Icon name="play" size={16}/>Техника</button></div>)}
           <label className="mobility-complete"><input type="checkbox" checked={blockCompleted(active, category)} onChange={event => persist({ ...state, active: setBlockCompleted(active, category, event.target.checked) })}/><span className="mobility-checkbox"><Icon name="check"/></span><span>Блок «{category}» выполнен</span></label>
         </div> : workout.exercises.map((exercise, i) => exercise.category === category && <article className={`exercise-card ${active.exercises[i].sets.every(s => s.completed) ? 'completed' : ''}`} key={exercise.id}>
-          <button className="exercise-open" onClick={() => { setFocus(i); go('focus') }}><div><span className="card-index">{String(i + 1).padStart(2, '0')}{active.exercises[i].sets.every(s => s.completed) && ' · ВЫПОЛНЕНО'}</span><h3>{exercise.title}</h3><p>План: {exercise.plan}</p>{exercise.weightNote && <small>{exercise.weightNote}</small>}</div><Icon name={active.exercises[i].sets.every(s => s.completed) ? 'check' : 'arrow'}/></button>
+          <button className="exercise-open" onClick={() => { setFocus(i); go('focus') }}><div><span className="card-index">{String(programSteps.indexOf(exercise) + 1).padStart(2, '0')}{active.exercises[i].sets.every(s => s.completed) && ' · ВЫПОЛНЕНО'}</span><h3>{exercise.title}</h3><p>План: {exercise.plan}</p>{exercise.weightNote && <small>{exercise.weightNote}</small>}</div><Icon name={active.exercises[i].sets.every(s => s.completed) ? 'check' : 'arrow'}/></button>
           <SetEditor exercise={exercise} sets={active.exercises[i].sets} onUpdate={(j, patch) => changeSet(i, j, patch)}/><button className="technique-link" onClick={() => setTechnique(exercise)}><Icon name="play" size={16}/>Техника</button>
         </article>)}</section>)}
         <div className="sticky-actions"><button className="button primary" onClick={() => go('summary')}>{progress.exercises === total ? 'К завершению' : 'Завершить тренировку'}<Icon name="arrow"/></button></div>
       </>}
       {screen === 'focus' && active && <>
         {backup.config && <p className="draft-status" role="status">{backup.draftStatus}</p>}
-        <button className="back-link" onClick={() => go('workout')}><Icon name="back"/>Все упражнения</button><div className="focus-progress"><span>Упражнение <strong>{focus + 1} / {total}</strong></span><span>{clock}</span><progress value={focus + 1} max={total} aria-label="Текущее упражнение"/></div>
+        <button className="back-link" onClick={() => go('workout')}><Icon name="back"/>Все упражнения</button><div className="focus-progress"><span>Упражнение <strong>{stepNumber} / {total}</strong></span><span>{clock}</span><progress value={stepNumber} max={total} aria-label="Текущее упражнение"/></div>
         <div className="focus-title"><span className="eyebrow">{current.category.toLocaleUpperCase('ru-RU')}</span><h1>{current.title}</h1><p>План: {current.plan}</p>{current.weightNote && <small>{current.weightNote}</small>}</div>
         <div className="previous"><Icon name="history"/><div><span>Прошлый раз</span><p>{previous ? previous.sets.map((s, j) => `${s.weight !== undefined ? `${s.weight} кг × ` : ''}${s.reps} ${unit(current)}${s.completed ? '' : ' (пропущен)'}`).join(' · ') : 'Первый раз — начни со значений программы'}</p></div></div>
         <div className="today-heading"><h2>Сегодня</h2><span>{active.exercises[focus].sets.every(s => s.completed) ? 'Выполнено ✓' : `${active.exercises[focus].sets.filter(s => s.completed).length} / ${current.sets.length} подходов`}</span></div>
@@ -170,9 +171,9 @@ export default function App() {
       {screen === 'summary' && active && progress && <>
         <div className="screen-toolbar"><button className="back-link" onClick={() => go('workout')}><Icon name="back"/>Вернуться к упражнениям</button><CopyResults session={active}/></div><div className="summary-hero"><span className="success-orbit"><Icon name="check" size={44}/></span><span className="eyebrow">ВРЕМЯ ДЛЯ СЕБЯ — ПРОВЕДЕНО</span><h1>{progress.exercises === total ? 'Тренировка\nзавершена 💪' : 'Отличная\nработа 💪'}</h1><p>{progress.exercises === total ? 'Все упражнения позади. Можно выдохнуть.' : 'Сохрани то, что удалось сделать сегодня.'}</p></div><div className="summary-stats"><div><strong>{minutes(active)}</strong><span>минут</span></div><div><strong>{progress.exercises}<small>/{total}</small></strong><span>упражнений</span></div><div><strong>{progress.sets}<small>/{progress.totalSets}</small></strong><span>подходов</span></div></div>{progress.exercises < total && <p className="side-note">Невыполненные подходы сохранятся как пропущенные.</p>}<button className="button primary" onClick={finish}>Завершить и сохранить<Icon name="check"/></button><p className="save-note">Результаты появятся в истории и помогут в следующий раз.</p>
       </>}
-      {screen === 'history' && <><button className="back-link" onClick={() => go('home')}><Icon name="back"/>На главную</button><div className="page-heading"><span className="eyebrow">ТВОЙ ПУТЬ</span><h1>История<br/>тренировок.</h1></div><button className="backup-link" onClick={() => go('backup')}>Резервная копия<span>{backup.config ? 'Подключена' : 'Настроить'}</span></button>{state.history.length ? <div className="history-list">{state.history.map(session => <button className="history-card" key={session.id} onClick={() => { setSelected(session); go('detail') }}><span className="history-icon"><Icon name="check"/></span><div><h2>{date(session.startedAt)}</h2><p>Домашняя тренировка</p><small>{minutes(session)} мин · {stats(session).exercises} / {total} упражнений</small></div><Icon name="arrow"/></button>)}</div> : <div className="empty-history"><Icon name="history" size={48}/><h2>Начало ещё впереди</h2><p>После завершения тренировки<br/>её результаты будут здесь.</p><button className="button primary" onClick={begin}>{active ? 'Продолжить тренировку' : 'Начать тренировку'}<Icon name="arrow"/></button></div>}</>}
+      {screen === 'history' && <><button className="back-link" onClick={() => go('home')}><Icon name="back"/>На главную</button><div className="page-heading"><span className="eyebrow">ТВОЙ ПУТЬ</span><h1>История<br/>тренировок.</h1></div><button className="backup-link" onClick={() => go('backup')}>Резервная копия<span>{backup.config ? 'Подключена' : 'Настроить'}</span></button>{state.history.length ? <div className="history-list">{state.history.map(session => <button className="history-card" key={session.id} onClick={() => { setSelected(session); go('detail') }}><span className="history-icon"><Icon name="check"/></span><div><h2>{date(session.startedAt)}</h2><p>Домашняя тренировка</p><small>{minutes(session)} мин · {displayStats(session).exercises} / {displayStats(session).total} упражнений</small></div><Icon name="arrow"/></button>)}</div> : <div className="empty-history"><Icon name="history" size={48}/><h2>Начало ещё впереди</h2><p>После завершения тренировки<br/>её результаты будут здесь.</p><button className="button primary" onClick={begin}>{active ? 'Продолжить тренировку' : 'Начать тренировку'}<Icon name="arrow"/></button></div>}</>}
       {screen === 'backup' && <><button className="back-link" onClick={() => go('home')}><Icon name="back"/>На главную</button><BackupPanel backup={backup}/></>}
-      {screen === 'detail' && selected && <><div className="screen-toolbar"><button className="back-link" onClick={() => go('history')}><Icon name="back"/>История тренировок</button><CopyResults session={selected}/></div><div className="page-heading"><span className="eyebrow">{date(selected.startedAt)}</span><h1>Домашняя<br/>тренировка.</h1><p>{minutes(selected)} мин · {stats(selected).exercises} / {total} упражнений · {stats(selected).sets} подходов</p></div><section className="results">{results(selected)}</section></>}
+      {screen === 'detail' && selected && <><div className="screen-toolbar"><button className="back-link" onClick={() => go('history')}><Icon name="back"/>История тренировок</button><CopyResults session={selected}/></div><div className="page-heading"><span className="eyebrow">{date(selected.startedAt)}</span><h1>Домашняя<br/>тренировка.</h1><p>{minutes(selected)} мин · {displayStats(selected).exercises} / {displayStats(selected).total} упражнений · {displayStats(selected).sets} подходов</p></div><section className="results">{results(selected)}</section></>}
     </main>
     {technique && <Technique key={technique.id} exercise={technique} onClose={() => setTechnique(null)}/>}
   </div>
